@@ -364,15 +364,6 @@ class L2vniMechanismDriver(api.MechanismDriver):
             api.PHYSICAL_NETWORK, "")
         l2vni = context.top_bound_segment
 
-        # TODO(TheJulia): Talk with cardoe, I think we've moved away from
-        # this idea.
-        # Maybe for
-        # https://review.opendev.org/c/openstack/neutron-specs/+/952166
-        # we can pass the physical_network as
-        # EVPN_PHYSICAL_NET:VLAN_PHYSICAL_NET
-        if bind_segment[api.NETWORK_TYPE] != p_const.TYPE_VXLAN:
-            physnet = physnet.split(":")[-1]
-
         lower_segment = None
         for segment in context.network.network_segments:
             if (segment[api.NETWORK_TYPE] == p_const.TYPE_VLAN
