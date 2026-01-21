@@ -14,12 +14,15 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from typing import cast
+
 from neutron.common.ovn import constants as ovn_const
 from neutron.common.ovn import utils as ovn_utils
 from neutron.db import provisioning_blocks
 from neutron.objects import ports
 from neutron_lib.api.definitions import portbindings
 from neutron_lib.callbacks import resources
+from neutron_lib import exceptions as exc
 from neutron_lib import constants as p_const
 from neutron_lib.plugins import directory
 from neutron_lib.plugins.ml2 import api
@@ -171,7 +174,11 @@ class L2vniMechanismDriver(api.MechanismDriver):
                       "Assuming physnet not available.", e)
             return False
 
-    def _ensure_localnet_port(self, context, network_id, physnet, vlan_id):
+    def _ensure_localnet_port(self,
+                              context,
+                              network_id,
+                              physnet,
+                              vlan_id: int):
         """Ensure a localnet port exists in OVN to bridge overlay to physnet.
 
         Creates a localnet port in OVN's logical switch that bridges the
@@ -182,7 +189,7 @@ class L2vniMechanismDriver(api.MechanismDriver):
         :param context: PortContext instance
         :param network_id: Neutron network UUID
         :param physnet: Physical network name
-        :param vlan_id: VLAN tag for the physical network (None for untagged)
+        :param vlan_id: VLAN tag for the physical network
         """
         if not cfg.CONF.baremetal_l2vni.create_localnet_ports:
             LOG.debug("Localnet port creation disabled by config")
@@ -233,7 +240,7 @@ class L2vniMechanismDriver(api.MechanismDriver):
                 addresses=[ovn_const.UNKNOWN_ADDR],
                 external_ids={},
                 type=ovn_const.LSP_TYPE_LOCALNET,
-                tag=vlan_id if vlan_id else [],
+                tag=vlan_id,
                 options=options
             )
 
@@ -241,7 +248,7 @@ class L2vniMechanismDriver(api.MechanismDriver):
             ovn_client._transaction([cmd])
 
             LOG.info("Successfully created localnet port %s with VLAN tag %s",
-                     port_name, vlan_id if vlan_id else 'untagged')
+                     port_name, vlan_id)
 
         except Exception as e:
             LOG.error("Failed to create localnet port for network %s "
@@ -380,6 +387,11 @@ class L2vniMechanismDriver(api.MechanismDriver):
                       lower_segment.get(api.SEGMENTATION_ID),
                       physnet,
                       l2vni.get(api.SEGMENTATION_ID))
+            if context.is_partial_segment(lower_segment):
+                LOG.error("Lower segment in physical network %s is lacking "
+                          "a segmentation id.", physnet)
+                raise exc.InputError(
+                    error_message="Lower segment is lacking segmentation id")
         else:
             # If we do not have a lower segment, we need to allocate it.
             lower_segment = context.allocate_dynamic_segment(
@@ -394,8 +406,10 @@ class L2vniMechanismDriver(api.MechanismDriver):
                       physnet,
                       lower_segment.get(api.SEGMENTATION_ID))
 
+        # At this point through all the checks above, we know this is
+        # always an integer
+        vlan_id = cast(int, lower_segment.get(api.SEGMENTATION_ID))
         # Ensure OVN has a localnet port to bridge the overlay to the physnet
-        vlan_id = lower_segment.get(api.SEGMENTATION_ID)
         self._ensure_localnet_port(
             context,
             context.network.current['id'],
