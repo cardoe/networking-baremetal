@@ -15,6 +15,7 @@
 #    under the License.
 
 from neutron.common.ovn import constants as ovn_const
+from neutron.common.ovn import utils as ovn_utils
 from neutron.db import provisioning_blocks
 from neutron.objects import ports
 from neutron_lib.api.definitions import portbindings
@@ -199,8 +200,8 @@ class L2vniMechanismDriver(api.MechanismDriver):
             return
 
         try:
-            # OVN logical switch name is prefixed with neutron-
-            ls_name = f"neutron-{network_id}"
+            # OVN logical switch name is crafted by helper function
+            ls_name = ovn_utils.ovn_name(network_id)
 
             # Localnet port name includes physnet for uniqueness
             port_name = f"{ls_name}-localnet-{physnet}"
@@ -266,8 +267,8 @@ class L2vniMechanismDriver(api.MechanismDriver):
             return
 
         try:
-            # OVN logical switch name is prefixed with neutron-
-            ls_name = f"neutron-{network_id}"
+            # OVN logical switch name is crafted by helper function
+            ls_name = ovn_utils.ovn_name(network_id)
 
             # Localnet port name includes physnet for uniqueness
             port_name = f"{ls_name}-localnet-{physnet}"
